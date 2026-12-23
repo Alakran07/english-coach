@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>English Coach</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; }
+    #phrase { font-size: 28px; margin: 24px 0; }
+    button { font-size: 20px; padding: 12px 20px; margin: 4px 8px 4px 0; }
+    #voiceName { color: #666; font-size: 14px; }
+    #result { font-size: 24px; margin-top: 24px; line-height: 1.6; }
+    #heard { color: #666; font-size: 18px; font-style: italic; }
+    .ok   { color: #1a7f37; font-weight: bold; }   /* green: word was understood */
+    .miss { color: #cf222e; font-weight: bold; text-decoration: underline; }  /* red: word was missed */
+  </style>
+</head>
+<body>
+  <h1>English Coach</h1>
+
+  <p id="phrase"></p>
+
+  <button id="backBtn">⬅ Back</button>
+  <button id="listenBtn">🔊 Listen</button>
+  <button id="nextBtn">Next ➜</button>
+  <br>
+  <button id="micBtn">🎤 Speak</button>
+
+  <p>
+    Speed: <input type="range" id="speed" min="0.5" max="1.2" step="0.1" value="0.9">
+    <span id="speedValue">0.9</span>
+  </p>
+  <p id="voiceName"></p>
+
+  <div id="result">
+    <div id="heard"></div>
+    <div id="words"></div>
+    <div id="score"></div>
+  </div>
+
+  <script>
+    // 1. Backup phrase list. The app normally loads phrases.txt instead (see loadPhrases),
+    //    so you only edit ONE list for both the app and the MP3 lessons.
+    let phrases = [
+      "On the other hand, they are expensive.",
+      "I still have a lot to learn.",
+      "There's a lot of room for improvement.",
+      "I want to focus on that.",
+      "Can you refresh my memory?",
+      "It sounds weird.",
+      "I'm almost there.",
+      "How would I say it?",
+      "The more I practice, the more I learn.",
+      "I've been making that mistake for a long time.",
+      "I'd rather stay home tonight.",
+      "If I were rich, I'd buy a new car.",
+      "If I were taller, I'd rather play basketball.",
+      "As if I were speaking Spanish.",
+      "The one you just caught.",
+      "I think it works",
+      "I messed up."
+    ];
+
+    let index = 0;
+
+    // 2. Grab the elements from the page
+    const phraseEl = document.getElementById("phrase");
+    const speedEl = document.getElementById("speed");
+    const speedValueEl = document.getElementById("speedValue");
+    const voiceNameEl = document.getElementById("voiceName");
+    const micBtn = document.getElementById("micBtn");
+    const heardEl = document.getElementById("heard");
+    const wordsEl = document.getElementById("words");
+    const scoreEl = document.getElementById("score");
+
+    // 3. Show the current phrase (and clear the last result)
+    function showPhrase() {
+      phraseEl.textContent = phrases[index];
+      heardEl.textContent = "";
+      wordsEl.innerHTML = "";
+      scoreEl.textContent = "";
+    }
+
+    // 4a. NEW: pick the most natural US English voice available
+    //     Edge on Windows: "Natural" voices. iPhone: "Enhanced" / "Premium" voices.
+    function pickVoice() {
+      const voices = speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith("en-US"));
+      return voices.find(v => /natural|premium|enhanced/i.test(v.name)) || voices[0] || null;
+    }
+
+    // Voices load a moment after the page opens, so update the label when they arrive
+    function showVoiceName() {
+      const voice = pickVoice();
+      voiceNameEl.textContent = voice ? "Voice: " + voice.name : "Voice: browser default";
+    }
+    speechSynthesis.onvoiceschanged = showVoiceName;
+    showVoiceName();
+
+    // 4b. Read text out loud
+    function speak(text) {
+      speechSynthesis.cancel();                      // stop anything already playing
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      utterance.rate = parseFloat(speedEl.value);    // speed from the slider
+      const voice = pickVoice();
+      if (voice) utterance.voice = voice;
+      speechSynthesis.speak(utterance);
+    }
+
+    // 5. NEW: microphone (speech recognition)
+    //    Chrome/Edge call it webkitSpeechRecognition; some browsers use SpeechRecognition.
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognizer = null;
+
+    if (Recognition) {
+      recognizer = new Recognition();
+      recognizer.lang = "en-US";
+      recognizer.interimResults = false;   // only give us the final result
+      recognizer.maxAlternatives = 1;
+
+      recognizer.onresult = (event) => {
+        const heard = event.results[0][0].transcript;
+        checkAnswer(phrases[index], heard);
+      };
+      recognizer.onerror = (event) => {
+        heardEl.textContent = "Mic error: " + event.error;
+      };
+      recognizer.onend = () => {
+        micBtn.textContent = "🎤 Speak";
+        micBtn.disabled = false;
+      };
+    } else {
+      micBtn.disabled = true;
+      micBtn.textContent = "🎤 Not supported in this browser";
+    }
+
+    micBtn.onclick = () => {
+      speechSynthesis.cancel();
+      micBtn.textContent = "🎙️ Listening...";
+      micBtn.disabled = true;
+      recognizer.start();
+    };
+
+    // 6. NEW: compare what you said vs. the phrase
+    //    Turn text into a clean list of words: lowercase, no punctuation.
+    function toWords(text) {
+      return text
+        .toLowerCase()
+        .replace(/[’‘]/g, "'")              // iPhone uses curly apostrophes
+        .replace(/[^a-z0-9' ]/g, " ")       // remove punctuation
+        .split(/\s+/)
+        .filter(w => w.length > 0);
+    }
+
+    function checkAnswer(expected, heard) {
+      const expectedWords = toWords(expected);
+      const heardWords = toWords(heard);
+
+      heardEl.textContent = 'I heard: "' + heard + '"';
+
+      let passed = 0;
+      wordsEl.innerHTML = "";
+      expectedWords.forEach(word => {
+        const span = document.createElement("span");
+        span.textContent = word + " ";
+        if (heardWords.includes(word)) {
+          span.className = "ok";
+          passed++;
+        } else {
+          span.className = "miss";
+        }
+        wordsEl.appendChild(span);
+      });
+
+      const percent = Math.round(100 * passed / expectedWords.length);
+      scoreEl.textContent = "Score: " + passed + "/" + expectedWords.length + " (" + percent + "%)"
+        + (percent === 100 ? " 🎉" : "");
+    }
+
+    // 7. Connect the buttons
+    document.getElementById("listenBtn").onclick = () => speak(phrases[index]);
+
+    document.getElementById("nextBtn").onclick = () => {
+      index = (index + 1) % phrases.length;                  // wrap to the first phrase
+      showPhrase();
+    };
+
+    document.getElementById("backBtn").onclick = () => {
+      index = (index - 1 + phrases.length) % phrases.length; // wrap to the last phrase
+      showPhrase();
+    };
+
+    speedEl.oninput = () => speedValueEl.textContent = speedEl.value;
+
+    // 8. NEW: load phrases.txt (same file the MP3 script uses)
+    //    Works on GitHub Pages and through PyCharm's browser icons.
+    //    If it can't load (for example, a double-clicked file), the backup list above is used.
+    async function loadPhrases() {
+      try {
+        const response = await fetch("phrases.txt", { cache: "no-store" });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const text = await response.text();
+        const list = text
+          .split(/\r?\n/)
+          .map(line => line.trim())
+          .filter(line => line && !line.startsWith("#"));
+        if (list.length > 0) phrases = list;
+      } catch (error) {
+        console.log("Using backup phrase list:", error);
+      }
+      index = 0;
+      showPhrase();
+    }
+
+    loadPhrases();
+  </script>
+</body>
+</html>
