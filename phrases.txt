@@ -1,6 +1,4 @@
 
-Phrases
- · TXT
 # One phrase per line. Lines starting with # are ignored.
 On the other hand, they are expensive.
 I still have a lot to learn.
