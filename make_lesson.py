@@ -57,8 +57,8 @@ def make_silence(seconds, out_file):
     )
 
 
-def join_mp3s(parts, out_file, work_dir):
-    """Glue all the pieces together, in order, into one MP3."""
+def join_mp3s(parts, out_file, work_dir, title):
+    """Glue all the pieces together, in order, into one MP3 (with song info for your phone)."""
     list_file = work_dir / "parts.txt"
     list_file.write_text(
         "".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8"
@@ -67,6 +67,11 @@ def join_mp3s(parts, out_file, work_dir):
         [FFMPEG, "-y", "-loglevel", "error",
          "-f", "concat", "-safe", "0", "-i", str(list_file),
          "-c:a", "libmp3lame", "-b:a", "64k",
+         # Song info, so it shows up nicely in Music / Spotify / CarPlay
+         "-metadata", f"title={title}",
+         "-metadata", "artist=English Coach",
+         "-metadata", "album=English Coach Lessons",
+         "-metadata", "genre=Speech",
          str(out_file)],
         check=True,
     )
@@ -100,8 +105,9 @@ async def main():
             parts += [slow, pause, normal, pause]
 
         today = datetime.date.today().isoformat()
-        out_file = OUTPUT_DIR / f"English Lesson {today}.mp3"
-        join_mp3s(parts, out_file, work_dir)
+        title = f"English Lesson {today}"
+        out_file = OUTPUT_DIR / f"{title}.mp3"
+        join_mp3s(parts, out_file, work_dir, title)
         print(f"\nDone! Your lesson is here: {out_file.resolve()}")
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)   # clean up the pieces
