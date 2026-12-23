@@ -8,7 +8,7 @@
     body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; }
     #phrase { font-size: 28px; margin: 24px 0; }
     button { font-size: 20px; padding: 12px 20px; margin: 4px 8px 4px 0; }
-    #voiceName { color: #666; font-size: 14px; }
+    #voiceSelect { font-size: 16px; max-width: 100%; }
     #result { font-size: 24px; margin-top: 24px; line-height: 1.6; }
     #heard { color: #666; font-size: 18px; font-style: italic; }
     .ok   { color: #1a7f37; font-weight: bold; }   /* green: word was understood */
@@ -30,7 +30,9 @@
     Speed: <input type="range" id="speed" min="0.5" max="1.2" step="0.1" value="0.9">
     <span id="speedValue">0.9</span>
   </p>
-  <p id="voiceName"></p>
+  <p>
+    Voice: <select id="voiceSelect"></select>
+  </p>
 
   <div id="result">
     <div id="heard"></div>
@@ -67,7 +69,7 @@
     const phraseEl = document.getElementById("phrase");
     const speedEl = document.getElementById("speed");
     const speedValueEl = document.getElementById("speedValue");
-    const voiceNameEl = document.getElementById("voiceName");
+    const voiceSelect = document.getElementById("voiceSelect");
     const micBtn = document.getElementById("micBtn");
     const heardEl = document.getElementById("heard");
     const wordsEl = document.getElementById("words");
@@ -81,28 +83,61 @@
       scoreEl.textContent = "";
     }
 
-    // 4a. NEW: pick the most natural US English voice available
-    //     Edge on Windows: "Natural" voices. iPhone: "Enhanced" / "Premium" voices.
-    function pickVoice() {
-      const voices = speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith("en-US"));
-      return voices.find(v => /enhanced/i.test(v.name)) || voices[0] || null;
+    // 4a. Voices: list every English voice this device offers, so you can pick one.
+    //     The best one (Natural / Enhanced / Premium) is chosen by default,
+    //     and your choice is remembered on this device.
+    function englishVoices() {
+      return speechSynthesis.getVoices()
+        .filter(v => v.lang.replace("_", "-").toLowerCase().startsWith("en"))
+        .sort((a, b) => a.name.localeCompare(b.name));
     }
 
-    // Voices load a moment after the page opens, so update the label when they arrive
-    function showVoiceName() {
-      const voice = pickVoice();
-      voiceNameEl.textContent = voice ? "Voice: " + voice.name : "Voice: browser default";
+    function bestVoice(voices) {
+      const us = voices.filter(v => v.lang.replace("_", "-").startsWith("en-US"));
+      return us.find(v => /natural|premium|enhanced/i.test(v.name))
+          || voices.find(v => /natural|premium|enhanced/i.test(v.name))
+          || us[0] || voices[0] || null;
     }
-    speechSynthesis.onvoiceschanged = showVoiceName;
-    showVoiceName();
+
+    function savedVoiceName() {
+      try { return localStorage.getItem("voiceName"); } catch (e) { return null; }
+    }
+
+    function fillVoiceList() {
+      const voices = englishVoices();
+      if (voices.length === 0) return;               // voices not loaded yet
+      const wanted = savedVoiceName() || (bestVoice(voices) || {}).name;
+      voiceSelect.innerHTML = "";
+      voices.forEach(v => {
+        const option = document.createElement("option");
+        option.value = v.name;
+        option.textContent = v.name + " (" + v.lang + ")";
+        if (v.name === wanted) option.selected = true;
+        voiceSelect.appendChild(option);
+      });
+    }
+
+    function pickVoice() {
+      const voices = englishVoices();
+      return voices.find(v => v.name === voiceSelect.value) || bestVoice(voices);
+    }
+
+    voiceSelect.onchange = () => {
+      try { localStorage.setItem("voiceName", voiceSelect.value); } catch (e) {}
+      speak(phrases[index]);                         // play a sample with the new voice
+    };
+
+    // Voices load a moment after the page opens, so fill the list when they arrive
+    speechSynthesis.onvoiceschanged = fillVoiceList;
+    fillVoiceList();
 
     // 4b. Read text out loud
     function speak(text) {
       speechSynthesis.cancel();                      // stop anything already playing
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "en-US";
-      utterance.rate = parseFloat(speedEl.value);    // speed from the slider
       const voice = pickVoice();
+      utterance.lang = voice ? voice.lang : "en-US";
+      utterance.rate = parseFloat(speedEl.value);    // speed from the slider
       if (voice) utterance.voice = voice;
       speechSynthesis.speak(utterance);
     }
