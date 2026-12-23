@@ -85,7 +85,7 @@
     //     Edge on Windows: "Natural" voices. iPhone: "Enhanced" / "Premium" voices.
     function pickVoice() {
       const voices = speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith("en-US"));
-      return voices.find(v => /natural|premium|enhanced/i.test(v.name)) || voices[0] || null;
+      return voices.find(v => /enhanced/i.test(v.name)) || voices[0] || null;
     }
 
     // Voices load a moment after the page opens, so update the label when they arrive
