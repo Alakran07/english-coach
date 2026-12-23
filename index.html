@@ -86,9 +86,13 @@
     // 4a. Voices: list every English voice this device offers, so you can pick one.
     //     The best one (Natural / Enhanced / Premium) is chosen by default,
     //     and your choice is remembered on this device.
+    // Joke voices that Apple includes (whispering, robots, singing...). Never use them.
+    const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+
     function englishVoices() {
       return speechSynthesis.getVoices()
         .filter(v => v.lang.replace("_", "-").toLowerCase().startsWith("en"))
+        .filter(v => !NOVELTY.test(v.name))
         .sort((a, b) => a.name.localeCompare(b.name));
     }
 
@@ -96,11 +100,15 @@
       const us = voices.filter(v => v.lang.replace("_", "-").startsWith("en-US"));
       return us.find(v => /natural|premium|enhanced/i.test(v.name))
           || voices.find(v => /natural|premium|enhanced/i.test(v.name))
+          || us.find(v => /^(zoe|ava|samantha|evan|nathan|aaron|nicky|tom|aria|jenny|guy)\b/i.test(v.name))
           || us[0] || voices[0] || null;
     }
 
     function savedVoiceName() {
-      try { return localStorage.getItem("voiceName"); } catch (e) { return null; }
+      try {
+        const name = localStorage.getItem("voiceName");
+        return name && !NOVELTY.test(name) ? name : null;   // ignore a saved joke voice
+      } catch (e) { return null; }
     }
 
     function fillVoiceList() {
